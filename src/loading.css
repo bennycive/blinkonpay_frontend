@@ -1,0 +1,45 @@
+/* Loading effects, shared by the website and the console. Colours are the logo's. */
+.spinner { display: inline-block; flex: none; width: 1em; height: 1em; border-radius: 50%; border: .15em solid rgba(1, 120, 240, .25); border-top-color: #0178f0; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* a button that is waiting for the server: <button aria-busy="true">.
+   The spinner appears only if the wait is long enough to notice. */
+button[aria-busy="true"] { position: relative; cursor: progress; }
+button[aria-busy="true"]::after {
+  content: ""; display: inline-block; width: 0; height: 1em; margin-left: 0; vertical-align: -.15em;
+  border-radius: 50%; border: 0 solid currentColor; border-right-color: transparent;
+  animation: spin .8s linear infinite, show-spinner 0s .25s forwards;
+}
+@keyframes show-spinner { to { width: 1em; margin-left: .6em; border-width: .15em; } }
+
+/* progress bar along the top */
+.net-bar { position: fixed; inset: 0 0 auto; height: 3px; z-index: 100; overflow: hidden; background: rgba(1, 120, 240, .18); pointer-events: none; }
+.net-bar::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 40%; background: linear-gradient(90deg, #0178f0, #42fd28); animation: slide 1.15s ease-in-out infinite; }
+@keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+
+.net-note-area { position: fixed; left: 0; right: 0; bottom: 20px; z-index: 100; display: flex; justify-content: center; padding: 0 16px; pointer-events: none; }
+.net-note { display: flex; align-items: center; gap: 10px; margin: 0; max-width: 100%; padding: 11px 18px; border-radius: 99px; background: #131720; color: #fff; font-size: 15px; line-height: 1.4; box-shadow: 0 14px 36px -14px rgba(19, 23, 32, .55); animation: note-in .3s ease-out; }
+.net-note.offline { background: #8d1f18; }
+.net-note.offline .spinner { display: none; }
+@keyframes note-in { from { opacity: 0; transform: translateY(12px); } }
+.slow-hint { margin: 12px 0 0; font-size: 14px; text-align: center; color: #566074; }
+
+/* placeholder lines while a part of the console loads */
+.skeleton { max-width: 640px; padding: 6px 0 14px; opacity: 0; animation: appear .2s .2s forwards; }
+.skeleton i { display: block; height: 14px; margin: 12px 0; border-radius: 7px; background: linear-gradient(100deg, #e8edf4 30%, #f7f9fc 50%, #e8edf4 70%) 0 0 / 300% 100%; animation: shimmer 1.3s linear infinite; }
+.skeleton i:nth-of-type(1) { width: 45%; height: 20px; }
+.skeleton i:nth-of-type(2) { width: 100%; }
+.skeleton i:nth-of-type(3) { width: 82%; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+@keyframes appear { to { opacity: 1; } }
+
+/* a whole screen that is still loading */
+.page-loader { min-height: 60vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; color: #566074; }
+.page-loader .spinner { font-size: 42px; }
+
+@media (prefers-reduced-motion: reduce) {
+  /* the spinners stay, turning slowly, because they are the sign that something is happening */
+  .spinner, button[aria-busy="true"]::after { animation-duration: 2.4s, 0s; }
+  .net-bar::before { animation: none; width: 100%; }
+  .skeleton i, .net-note { animation: none; }
+}
