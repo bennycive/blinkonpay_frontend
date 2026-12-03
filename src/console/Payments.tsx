@@ -5,7 +5,8 @@ import { Copy, Loading, PageTitle, Problem, Status, Table, dateTime, money, useL
 import { usePay } from './App';
 
 export function Payments() {
-  const { root, tenant, reload } = usePay();
+  const { root, tenant, reload, summary } = usePay();
+  const cap = summary.limits?.max_payment ?? null;
   const list = useLoad(() => api<{ items: Payment[] }>(`${root}/payments`), [root], 5000);
   const [form, setForm] = useState({ amount: '', description: '', reference: '' });
   const [made, setMade] = useState<Payment>();
@@ -33,8 +34,9 @@ export function Payments() {
           <p className="empty">Send the link to the person who should pay. No code is needed.</p>
           <form className="plain inline" onSubmit={create}>
             <label>Amount (TZS)
-              <input required type="number" min={100} max={100000000} step="0.01" value={form.amount}
+              <input required type="number" min={100} max={cap ?? 100000000} step="0.01" value={form.amount}
                 onChange={(e) => setForm({ ...form, amount: e.target.value })} />
+              {cap !== null && <small>Developer account: from 100 to {cap.toLocaleString('en')}.</small>}
             </label>
             <label>What it is for
               <input required maxLength={140} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />

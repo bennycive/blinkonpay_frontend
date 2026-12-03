@@ -8,16 +8,14 @@ type Effect = 'wipe' | 'flip' | 'swing-left' | 'swing-right' | 'focus' | 'unroll
 
 const TARGETS: [selector: string, effect: Effect][] = [
   ['.landing section h2', 'wipe'],
-  // the steps are a sequence: they turn up one after another
-  ['#how .cards > li', 'flip'],
-  // the two kinds of account open towards each other
-  ['#accounts article:first-child', 'swing-left'],
-  ['#accounts article:last-child', 'swing-right'],
-  ['.integrate > div > p', 'focus'],
-  ['.integrate > div > button', 'focus'],
-  ['.integrate > pre', 'unroll'],
-  ['#safety .cards > li', 'pop'],
-  ['.land-foot .wrap > *', 'focus'],
+  ['.lp-art > *', 'focus'],
+  // the two account kinds open towards each other, and the developers' column turns up
+  ['.lp-column:first-child', 'swing-left'],
+  ['.lp-column:nth-child(2)', 'flip'],
+  ['.lp-column:last-child', 'swing-right'],
+  ['.lp-reasons li', 'pop'],
+  ['.lp-screen', 'unroll'],
+  ['.lp-foot .lp-wrap > *', 'focus'],
 ];
 const STAGGER_MS = 130;
 

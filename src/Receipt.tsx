@@ -1,38 +1,30 @@
-// One receipt, in a pop-up that can be printed or saved as PDF.
+// A receipt in a pop-up, over the page you are on.
 import { useEffect, useRef } from 'react';
-import { Lockup } from './Ico';
+import { ReceiptSlip } from './receipt/Slip';
+import type { SlipData } from './receipt/model';
 import type { Receipt } from './api';
-import { dateTime, money } from './ui';
 
-export function ReceiptDialog({ receipt: r, holder, onClose }: { receipt: Receipt; holder: string; onClose: () => void }) {
+export function SlipDialog({ data, shareUrl, onClose }: { data: SlipData; shareUrl?: string; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { if (!dialog.current!.open) dialog.current!.showModal(); }, []);
-  const collection = r.type === 'COLLECTION';
-  const rows: [string, string | null][] = [
-    ['Receipt number', r.receipt_no],
-    ['Date', dateTime(r.at)],
-    [collection ? 'Paid to' : 'Withdrawn by', r.display_name ?? holder],
-    [collection ? 'Payer' : 'Sent to', collection ? r.party : `${r.detail} (${r.party})`],
-    ['For', collection ? r.detail : 'Withdrawal'],
-    ['Order reference', r.reference],
-    ['Fee', collection ? money(r.fee, r.currency) : null],
-    ['Received by account', collection ? money(Number(r.amount) - Number(r.fee), r.currency) : null],
-  ];
   return (
-    <dialog ref={dialog} className="receipt-dialog" onClose={onClose} aria-label={`Receipt ${r.receipt_no}`}>
-      <div className="receipt">
-        <Lockup size={26} />
-        <p className="receipt-kind">{collection ? 'Payment receipt' : 'Withdrawal receipt'}</p>
-        <p className="receipt-amount">{money(r.amount, r.currency)}</p>
-        <dl className="facts">
-          {rows.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
-        </dl>
-        <p className="sandbox-note">Sandbox receipt. No real money moved.</p>
-      </div>
-      <div className="row no-print">
-        <button type="button" onClick={() => window.print()}>Print or save as PDF</button>
-        <button type="button" className="secondary" onClick={() => dialog.current!.close()}>Close</button>
-      </div>
+    // closing the check that opens over the receipt must not close the receipt too
+    <dialog ref={dialog} className="receipt-dialog" onClose={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      aria-label={`Receipt ${data.receipt_no}`}>
+      <ReceiptSlip data={data} shareUrl={shareUrl} onClose={() => dialog.current!.close()} />
     </dialog>
+  );
+}
+
+/** The business's own copy, with the fee. */
+export function ReceiptDialog({ receipt: r, holder, onClose }: { receipt: Receipt; holder: string; onClose: () => void }) {
+  const collection = r.type === 'COLLECTION';
+  return (
+    <SlipDialog onClose={onClose} data={{
+      receipt_no: r.receipt_no, type: r.type, amount: r.amount, currency: r.currency, at: r.at,
+      merchant: r.display_name ?? holder, reference: r.reference, verify_url: r.verify_url, fee: r.fee,
+      description: collection ? r.detail : null, payer_phone: collection ? r.party : null,
+      destination: collection ? null : r.detail, account_holder: collection ? null : r.party,
+    }} />
   );
 }

@@ -2,8 +2,9 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, NavLink, Navigate, useLocation } from 'react-router-dom';
 import { Ico, Lockup, type IconName } from './Ico';
-import { ApiError, GATE_URL, api, onConfirmNeeded, setCsrfToken, type Me } from './api';
+import { ApiError, api,onConfirmNeeded, setCsrfToken, type Me } from './api';
 import { Loading, Problem } from './ui';
+import { disablePush } from './push';
 
 export type SignedIn = Extract<Me, { status: 'SIGNED_IN' }>;
 
@@ -83,12 +84,13 @@ function ConfirmIdentity({ email }: { email: string }) {
   );
 }
 
-export interface NavItem { to: string; icon: IconName; label: string; end?: boolean }
+export interface NavItem { to: string; icon: IconName; label: string; end?: boolean; newTab?: boolean }
 
 export function Shell({ me, nav, title, badge, aside, extra, children }: {
   me: SignedIn; nav: NavItem[]; title: ReactNode; badge?: string; aside?: ReactNode; extra?: ReactNode; children: ReactNode;
 }) {
   async function signOut() {
+    await disablePush().catch(() => undefined);
     await api('/auth/sessions/current', 'DELETE').catch(() => undefined);
     window.location.assign('/');
   }
@@ -99,14 +101,13 @@ export function Shell({ me, nav, title, badge, aside, extra, children }: {
         <nav aria-label="Console">
           <ul>
             {nav.map((n) => (
-              <li key={n.to}><NavLink to={n.to} end={n.end}><Ico name={n.icon} />{n.label}</NavLink></li>
+              <li key={n.to}>{n.newTab
+                ? <a href={n.to} target="_blank" rel="noopener noreferrer" title="Opens in a new tab"><Ico name={n.icon} />{n.label}</a>
+                : <NavLink to={n.to} end={n.end}><Ico name={n.icon} />{n.label}</NavLink>}</li>
             ))}
           </ul>
         </nav>
         <div className="rail-foot">
-          <div className="products" aria-label="BlinqOn products">
-            <a href={`${GATE_URL}/app`}>BlinqOn Gate</a><span aria-current="true">BlinqOn Pay</span>
-          </div>
           <div className="account">
             <span className="avatar" aria-hidden="true">{(me.full_name || me.email).charAt(0)}</span>
             <span className="who"><b>{me.full_name}</b><span>{me.email}</span></span>

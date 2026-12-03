@@ -1,6 +1,6 @@
 // The account holder's console, under /app.
 import { createContext, useContext, useState, type FormEvent } from 'react';
-import { Link, Navigate, Route, Routes } from 'react-router-dom';
+import { Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { KINDS, KindPicker, createPayAccount } from '../auth';
 import { Notifications } from '../Notifications';
 import { Shell, SignedOut, Waiting, useMe, type NavItem, type SignedIn } from '../Shell';
@@ -10,10 +10,13 @@ import { Developers } from './Developers';
 import { Overview } from './Overview';
 import { Payments } from './Payments';
 import { Receipts } from './Receipts';
+import { Security } from './Security';
+import { Transactions } from './Transactions';
 import { Verification } from './Verification';
 import { Withdraw } from './Withdraw';
 
 interface Context {
+  me: SignedIn;
   tenant: Membership; summary: Summary & { profile: NonNullable<Summary['profile']> }; reload: () => Promise<void>;
   /** The start of every Pay address for this account. */
   root: string;
@@ -21,13 +24,16 @@ interface Context {
 const PayContext = createContext<Context>(null!);
 export const usePay = () => useContext(PayContext);
 
-const NAV: NavItem[] = [
+const NAV: (NavItem & { hideForDeveloper?: boolean })[] = [
   { to: '/app', icon: 'overview', label: 'Overview', end: true },
-  { to: '/app/verification', icon: 'shield', label: 'Verification' },
+  { to: '/app/verification', icon: 'shield', label: 'Registration', hideForDeveloper: true },
   { to: '/app/payments', icon: 'collect', label: 'Payments' },
-  { to: '/app/withdraw', icon: 'payout', label: 'Withdraw' },
+  { to: '/app/withdraw', icon: 'payout', label: 'Withdraw', hideForDeveloper: true },
+  { to: '/app/transactions', icon: 'list', label: 'Transactions' },
   { to: '/app/receipts', icon: 'receipt', label: 'Receipts' },
   { to: '/app/developers', icon: 'code', label: 'Developers' },
+  { to: '/docs/start/overview', icon: 'book', label: 'API docs', newTab: true },
+  { to: '/app/security', icon: 'person', label: 'Security' },
 ];
 
 export function ConsoleApp() {
@@ -50,8 +56,10 @@ function Account({ me, tenant, choose }: { me: SignedIn; tenant: Membership; cho
   // reloaded now and then, so that a payment or a staff decision shows without a refresh
   const summary = useLoad(() => api<Summary>(root), [root], 8000);
   const profile = summary.data?.profile;
+  // a developer account has no registration and cannot withdraw
+  const own = profile?.kind === 'DEVELOPER' ? NAV.filter((n) => !n.hideForDeveloper) : NAV;
   const nav = me.staff?.permissions.includes('pay.view')
-    ? [...NAV, { to: '/admin', icon: 'people' as const, label: 'Staff console' }] : NAV;
+    ? [...own, { to: '/admin', icon: 'people' as const, label: 'Staff console' }] : own;
 
   const picker = me.memberships.length > 1 && (
     <select aria-label="Account" value={tenant.tenant_id} onChange={(e) => choose(e.target.value)}>
@@ -66,14 +74,17 @@ function Account({ me, tenant, choose }: { me: SignedIn; tenant: Membership; cho
       {!summary.data ? <Loading error={summary.error} />
         : !profile ? <Activate tenant={tenant} onDone={summary.reload} />
           : (
-            <PayContext.Provider value={{ tenant, summary: { ...summary.data, profile }, reload: summary.reload, root }}>
+            <PayContext.Provider value={{ me, tenant, summary: { ...summary.data, profile }, reload: summary.reload, root }}>
               <Routes>
                 <Route index element={<Overview />} />
                 <Route path="verification" element={<Verification />} />
                 <Route path="payments" element={<Payments />} />
                 <Route path="withdraw" element={<Withdraw />} />
+                <Route path="transactions" element={<Transactions />} />
                 <Route path="receipts" element={<Receipts />} />
                 <Route path="developers" element={<Developers />} />
+                <Route path="security" element={<Security />} />
+                <Route path="docs" element={<Navigate to="/docs/start/overview" replace />} />
                 <Route path="*" element={<p className="empty">This page does not exist. <Link to="/app">Go to the overview</Link></p>} />
               </Routes>
             </PayContext.Provider>
@@ -84,7 +95,7 @@ function Account({ me, tenant, choose }: { me: SignedIn; tenant: Membership; cho
 
 /** For an account that exists in BlinqOn but has not used Pay yet. */
 function Activate({ tenant, onDone }: { tenant: Membership; onDone: () => Promise<void> }) {
-  const [kind, setKind] = useState<Kind>(tenant.account_type === 'ORGANISATION' ? 'BUSINESS' : 'INDIVIDUAL');
+  const [kind, setKind] = useState<Kind>(tenant.account_type === 'ORGANISATION' ? 'BUSINESS' : tenant.account_type === 'DEVELOPER' ? 'DEVELOPER' : 'INDIVIDUAL');
   const [name, setName] = useState(tenant.tenant_name.slice(0, 80));
   const { busy, error, work } = useWork();
   if (!['OWNER', 'ADMIN'].includes(tenant.role)) {
@@ -111,21 +122,39 @@ function Activate({ tenant, onDone }: { tenant: Membership; onDone: () => Promis
   );
 }
 
+/** After the first sign-in: who the person is. The rest is filled in on the verification page. */
 function NewAccount({ me, onDone }: { me: SignedIn; onDone: (id: string) => Promise<void> }) {
   const [kind, setKind] = useState<Kind>('INDIVIDUAL');
-  const [name, setName] = useState(me.full_name);
+  const [fullName, setFullName] = useState(me.full_name);
+  const [organisation, setOrganisation] = useState('');
   const { busy, error, work } = useWork();
+  const navigate = useNavigate();
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    void work('create', async () => onDone(await createPayAccount(name.trim(), kind)));
+    void work('create', async () => {
+      await api('/me/profile', 'PATCH', { full_name: fullName.trim() });
+      const id = await createPayAccount((kind === 'BUSINESS' ? organisation : fullName).trim(), kind);
+      // read the name again, then go on to the personal details
+      navigate(kind === 'DEVELOPER' ? '/app/developers' : '/app/verification', { replace: true });
+      await onDone(id);
+    });
   };
   return (
     <form className="narrow setup" onSubmit={submit}>
-      <h2>Create your Pay account</h2>
-      <KindPicker value={kind} onChange={(k) => { setKind(k); setName(k === 'INDIVIDUAL' ? me.full_name : ''); }} />
-      <label>{kind === 'INDIVIDUAL' ? 'Name that payers will see' : 'Organisation name'}
-        <input required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+      <p className="step-note">{kind === 'DEVELOPER' ? 'Almost done' : 'Step 1 of 2'} · Signed in as {me.email}</p>
+      <h2>Tell us about you</h2>
+      <label>Your full name
+        <input required maxLength={100} autoComplete="name" value={fullName} onChange={(e) => setFullName(e.target.value)} />
       </label>
+      <KindPicker value={kind} onChange={setKind} />
+      {kind === 'BUSINESS' && (
+        <label>Organisation name
+          <input required maxLength={80} autoComplete="organization" value={organisation} onChange={(e) => setOrganisation(e.target.value)} />
+        </label>
+      )}
+      <p className="empty">{kind === 'DEVELOPER'
+        ? 'Next, you get your API key to start testing. A developer account is free and each payment is limited to a small amount.'
+        : `Next, you fill in the business registration: your business, and the person who acts for it.`} The account type cannot be changed later.</p>
       <Problem message={error} />
       <button disabled={busy !== ''} aria-busy={busy !== ''}>Continue</button>
     </form>

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Ico, type IconName } from './Ico';
+import { PushSwitch } from './PushSwitch';
 import { api, type Notice } from './api';
 import { dateTime, money, useLoad } from './ui';
 import './notifications.css';
@@ -83,6 +84,7 @@ export function Notifications({ tenantId }: { tenantId: string }) {
               ))}
             </ul>
           )}
+          <PushSwitch />
         </div>
       )}
     </div>

@@ -39,3 +39,10 @@
 @media (prefers-reduced-motion: reduce) {
   .toast { animation: none; }
 }
+
+/* the push switch at the foot of the panel */
+.push-switch { padding: 12px 16px 14px; border-top: 1px solid var(--line); font-size: 13.5px; }
+.push-switch b { display: block; }
+.push-switch p { margin: 3px 0 8px; color: var(--muted); }
+.push-switch > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.push-switch .problem { margin: 8px 0 0; color: var(--bad); }

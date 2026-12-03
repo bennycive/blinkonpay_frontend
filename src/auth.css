@@ -66,3 +66,23 @@
   .auth .auth-register { grid-template-columns: minmax(0, 1fr); }
 }
 body:has(.auth[open]) { overflow: hidden; }
+
+/* sign-up: email or phone, then the code */
+.auth .auth-by { display: flex; gap: 8px; margin-bottom: 14px; }
+.auth .auth-by button { flex: 1; padding: 9px; background: #fff; color: var(--muted); border: 1.5px solid #c3cde0; border-radius: 10px; }
+.auth .auth-by button:hover:not(:disabled) { background: var(--mist); }
+.auth .auth-by button[aria-pressed="true"] { border-color: var(--blue); background: var(--signal-tint); color: var(--blue-deep); }
+.auth .code-note { margin: 0 0 12px; color: var(--muted); overflow-wrap: anywhere; }
+.auth .code-note b { color: var(--ink); }
+.auth .code-sandbox { margin: 0 0 14px; padding: 10px 14px; border-radius: 10px; background: #fff6dc; color: #5c3a00; font-size: 14px; }
+.auth .code-sandbox b { font: 700 18px "Cascadia Mono", Consolas, monospace; letter-spacing: .12em; }
+.auth input.code-input:not([type=radio]) { text-align: center; font: 600 24px "Cascadia Mono", Consolas, monospace; letter-spacing: .4em; }
+.auth-links button:hover:not(:disabled) { background: none; }
+.auth-links button:disabled { color: var(--muted); text-decoration: none; }
+
+/* the password checklist */
+.pw-hints { list-style: none; margin: -6px 0 14px; padding: 0; font-size: 13px; color: var(--muted); }
+.pw-hints li { position: relative; padding: 1px 0 1px 20px; }
+.pw-hints li::before { content: ''; position: absolute; left: 3px; top: 7px; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid #aab4c7; }
+.pw-hints li.met { color: var(--good); }
+.pw-hints li.met::before { background: var(--good); border-color: var(--good); }

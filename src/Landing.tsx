@@ -1,27 +1,49 @@
 // The public page. Sign-in and registration open as a pop-up here.
+// The pictures of phones and screens are drawn in code and show example figures.
 import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { VerifyDialog } from './receipt/VerifyDialog';
 import { Ico, Lockup, type IconName } from './Ico';
 import { AuthModal, type AuthMode } from './auth';
-import { GATE_URL } from './api';
 import { useScrollEffects } from './motion';
+import './landing.css';
+import { Balance, Checkout, Dashboard, IpnFeed, Phone, ReceiptCardArt, WithdrawArt } from './landingArt';
 
-const STEPS: { icon: IconName; title: string; text: string }[] = [
-  { icon: 'shield', title: 'Verify your account', text: 'Individuals send their identity (KYC). Organisations send their registration papers (KYB). Our staff review them.' },
-  { icon: 'collect', title: 'Collect payments', text: 'Connect your own system through the API, or send a payment link without writing code.' },
-  { icon: 'bank', title: 'Add your payout account', text: 'Add a mobile money number or bank account. It is verified before you can use it.' },
-  { icon: 'payout', title: 'Withdraw', text: 'Request a withdrawal. After approval the money goes to your account, with a receipt.' },
+const SERVICES: { title: string; text: string; art: () => React.ReactNode }[] = [
+  { title: 'Collect with a link or the API', text: 'Send a payment link without writing code, or connect your own website, app or school system. Your customer pays on a clear checkout page, and you are told the result.', art: () => <Checkout /> },
+  { title: 'Receipts anyone can check', text: 'Each successful payment and paid withdrawal gets a receipt with a QR code. Download it as a PDF, share it, and check it on the verification page.', art: () => <ReceiptCardArt /> },
+  { title: 'Withdraw to a verified account', text: 'Add a mobile money number or bank account. After it is checked, request a withdrawal. Each step is written to a record that cannot be edited.', art: () => <WithdrawArt /> },
 ];
 
-const SAFETY: [string, string][] = [
-  ['Verified payout accounts', 'Money can only be sent to an account that was checked.'],
-  ['Roles for staff', 'Each staff role may do only its own work, and staff cannot approve their own business.'],
-  ['Protected data', 'ID numbers, documents and account numbers are stored encrypted.'],
-  ['Complete records', 'Every movement of money is written to a ledger that cannot be edited, with receipts.'],
+const AUDIENCES: { icon: IconName; title: string; text: string }[] = [
+  { icon: 'person', title: 'Individuals', text: 'Verify your identity (KYC) with your legal name, date of birth, ID photo and a photo of you holding it.' },
+  { icon: 'building', title: 'Organisations', text: 'Verify your registration (KYB) with your certificates, TIN and a director or owner’s ID.' },
+  { icon: 'code', title: 'Developers', text: 'Generate an API key, secret and IPN secret, with examples in PHP, Python, JavaScript, Node.js and Java.' },
 ];
+
+const REASONS: { icon: IconName; title: string; text: string }[] = [
+  { icon: 'shield', title: 'Protected data', text: 'ID numbers, documents and payout account numbers are stored encrypted. Each business sees only its own records.' },
+  { icon: 'list', title: 'A complete record', text: 'Every step of every payment is recorded, and every movement of money is written to a ledger that cannot be edited.' },
+  { icon: 'people', title: 'Checks by staff', text: 'Each staff role may do only its own work, and staff cannot approve their own business.' },
+];
+
+/** The pill button with a round arrow. */
+function Pill({ children, onClick, small }: { children: string; onClick: () => void; small?: boolean }) {
+  return (
+    <button type="button" className={small ? 'pill small' : 'pill'} aria-haspopup="dialog" onClick={onClick}>
+      <span>{children}</span>
+      <i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9" /></svg></i>
+    </button>
+  );
+}
+
+const Eyebrow = ({ icon, children }: { icon: IconName; children: string }) => (
+  <p className="kicker"><Ico name={icon} />{children}</p>
+);
 
 export function Landing() {
   const [auth, setAuth] = useState<AuthMode | null>(null);
+  const [verifying, setVerifying] = useState(false);
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
   useScrollEffects();
@@ -40,113 +62,150 @@ export function Landing() {
     sessionStorage.removeItem('pay-after-sign-in');
     window.location.assign(asked && /^\/(app|admin)(\/|$)/.test(asked) ? asked : '/app');
   }, []);
-
-  const buttons = (
-    <>
-      <button type="button" aria-haspopup="dialog" onClick={() => setAuth('register')}>Create account</button>
-      <button type="button" className="secondary" aria-haspopup="dialog" onClick={() => setAuth('signin')}>Sign in</button>
-    </>
-  );
+  const open = () => setAuth('register');
 
   return (
-    <div className="landing">
-      <header className="land-top">
-        <div className="wrap">
-          <a href="/" aria-label="BlinqOn Pay home"><Lockup /></a>
-          <nav aria-label="Main">
-            <a href="#how">How it works</a><a href="#accounts">Accounts</a><a href="#integrate">Integrate</a>
-            <a href={GATE_URL}>BlinqOn Gate</a>
-          </nav>
-          <div className="row">{buttons}</div>
-        </div>
-      </header>
-      <main>
-        <section className="hero">
-          <div className="wrap">
+    <>
+      <div className="landing">
+        <header className="lp-top">
+          <div className="lp-wrap">
+            <a href="/" aria-label="BlinqOn Pay home"><Lockup size={30} /></a>
+            <nav aria-label="Main">
+              <a href="#features">Features</a><a href="#accounts">Accounts</a><a href="#safety">Why us</a><a href="/docs/start/overview" target="_blank" rel="noopener noreferrer">Docs</a>
+              <button type="button" className="lp-link" aria-haspopup="dialog" onClick={() => setVerifying(true)}>Verify receipt</button>
+            </nav>
+            <button type="button" className="signin" aria-haspopup="dialog" onClick={() => setAuth('signin')}>Sign in</button>
+            <Pill small onClick={open}>Open account</Pill>
+          </div>
+        </header>
+
+        <main>
+          <section className="lp-hero">
+            <div className="lp-wrap">
+              <div className="lp-intro">
+                <h1>Collect.<br />Withdraw.<br /><em>Done.</em></h1>
+                <p className="lp-tagline">Create and customize payment links instantly for your brand.</p>
+                <p>Payments for people and organisations: take them from your own system or with a link, then withdraw to your verified account. Every payment is recorded and receipted.</p>
+                <Pill onClick={open}>Open your account</Pill>
+              </div>
+              <div className="lp-stage" role="img" aria-label="An example of the BlinqOn Pay balance on a phone, beside a payment card design">
+                <Phone className="tilt"><Balance /></Phone>
+                <div className="art-card"><Lockup size={24} /><Ico name="collect" /><small>Example design</small></div>
+              </div>
+              <p className="lp-note"><span aria-hidden="true">!</span>Early build: sandbox only. No real money moves.</p>
+            </div>
+          </section>
+
+          <section id="features">
+            <div className="lp-wrap">
+              <header className="lp-heading">
+                <Eyebrow icon="check">Features</Eyebrow>
+                <h2>What you can do</h2>
+              </header>
+              {/* in its own box, so that the stacked panels let go before the button below */}
+              <div>
+                {SERVICES.map((s) => (
+                  <article className="lp-service" key={s.title}>
+                    <div className="lp-art" aria-hidden="true">{s.art()}</div>
+                    <div><h3>{s.title}</h3><p>{s.text}</p></div>
+                  </article>
+                ))}
+              </div>
+              <div className="lp-center"><Pill onClick={open}>Open your account</Pill></div>
+            </div>
+          </section>
+
+          <section className="lp-story">
+            <div className="lp-wrap lp-split">
+              <div className="lp-stage second" aria-hidden="true">
+                <Phone className="lean"><Balance greeting /></Phone>
+                <div className="art-card low"><Lockup size={22} /><Ico name="payout" /><small>Example design</small></div>
+              </div>
+              <div>
+                <Eyebrow icon="wallet">BlinqOn Pay</Eyebrow>
+                <h2>One record for every shilling that moves.</h2>
+                <p>See what came in, what is waiting and what went out. Each payment keeps its own history, from the moment the link is made until the money is paid or the link ends.</p>
+                <dl className="lp-stats">
+                  <div><dt>Ways to pay in the sandbox</dt><dd>3</dd></div>
+                  <div><dt>Languages in the API examples</dt><dd>5</dd></div>
+                </dl>
+                <Pill onClick={open}>Open your account</Pill>
+              </div>
+            </div>
+          </section>
+
+          <section id="accounts">
+            <div className="lp-wrap">
+              <header className="lp-heading">
+                <Eyebrow icon="people">Who it is for</Eyebrow>
+                <h2>Built for people and organisations</h2>
+                <p>Start with a payment link, and connect your own system when you are ready.</p>
+              </header>
+              <div className="lp-mosaic">
+                {AUDIENCES.map((a, i) => (
+                  <div className={i === 1 ? 'lp-column flip' : 'lp-column'} key={a.title}>
+                    <div className={`lp-tile t${i + 1}`} aria-hidden="true"><Ico name={a.icon} /></div>
+                    <article><h3><Ico name={a.icon} />{a.title}</h3><p>{a.text}</p></article>
+                  </div>
+                ))}
+              </div>
+              <div className="lp-center"><Pill onClick={open}>Open your account</Pill></div>
+            </div>
+          </section>
+
+          <section id="safety">
+            <div className="lp-wrap lp-split why">
+              <div>
+                <Eyebrow icon="shield">Why us</Eyebrow>
+                <h2>Built to protect money and data</h2>
+                <p>Protection is part of how the system is made, from the first sign-in to the last receipt.</p>
+                <ul className="lp-reasons">
+                  {REASONS.map((r) => <li key={r.title}><h3><Ico name={r.icon} />{r.title}</h3><p>{r.text}</p></li>)}
+                </ul>
+              </div>
+              <div className="lp-stage notices" aria-hidden="true"><Phone><IpnFeed /></Phone></div>
+            </div>
+          </section>
+
+          <section className="lp-start">
+            <div className="lp-wrap">
+              <header className="lp-heading">
+                <Eyebrow icon="arrow">Get started</Eyebrow>
+                <h2>Put your payments in one place.</h2>
+              </header>
+              <div className="lp-banner">
+                <div>
+                  <p className="lp-big">4<small>steps: verify, collect, add an account, withdraw</small></p>
+                  <p className="lp-big">24h<small>to pay before a payment link ends</small></p>
+                  <p>Create your account, make a payment link and try the whole journey in the sandbox.</p>
+                  <Pill onClick={open}>Open your account</Pill>
+                </div>
+                <div className="lp-screen" aria-hidden="true"><Dashboard /></div>
+              </div>
+            </div>
+          </section>
+        </main>
+
+        <footer className="lp-foot">
+          <div className="lp-wrap">
             <div>
-              <p className="eyebrow">Part of the BlinqOn ecosystem</p>
-              <h1>Collect payments. Withdraw to your own account.</h1>
-              <p>For people and organisations. Take payments from your website, app or school system, or just send a link.</p>
-              <div className="row">{buttons}</div>
-              <p className="sandbox-chip">Early build: sandbox only. No real money moves.</p>
+              <Lockup size={26} />
+              <p>© {new Date().getFullYear()} BlinqOn</p>
+              <p>Sandbox only: BlinqOn Pay does not handle real money. Figures in the pictures are examples.</p>
             </div>
-            <div className="hero-card" aria-hidden="true">
-              <small>Example</small>
-              <div><span>Available balance</span><b>TZS 485,000</b></div>
-              <ul>
-                <li><Ico name="collect" /><span>School fees<small>Payment received</small></span><b>+ 150,000</b></li>
-                <li><Ico name="collect" /><span>Order 1001<small>Payment received</small></span><b>+ 35,000</b></li>
-                <li><Ico name="payout" /><span>Bank account …4821<small>Withdrawal sent</small></span><b>− 200,000</b></li>
-              </ul>
+            <div className="lp-cta">
+              <h2>Connecting your own system?</h2>
+              <p>Open an account to get a test key and read the API documentation.</p>
+              <div>
+                <Pill onClick={open}>Get a test key</Pill>
+                <button type="button" className="lp-link underlined" aria-haspopup="dialog" onClick={() => setVerifying(true)}>Check a receipt</button>
+              </div>
             </div>
           </div>
-        </section>
-
-        <section id="how">
-          <div className="wrap">
-            <h2>How it works</h2>
-            <ol className="cards four">
-              {STEPS.map((s, i) => (
-                <li key={s.title}><span className="tile-icon big"><Ico name={s.icon} /></span><b>{i + 1}. {s.title}</b><p>{s.text}</p></li>
-              ))}
-            </ol>
-          </div>
-        </section>
-
-        <section id="accounts" className="tinted">
-          <div className="wrap">
-            <h2>Two kinds of account</h2>
-            <div className="cards two-cards">
-              <article>
-                <span className="tile-icon big"><Ico name="person" /></span>
-                <h3>Individual (KYC)</h3>
-                <ul><li>Legal name and date of birth (18 or older)</li><li>NIDA, passport, driving licence or voter ID</li><li>Photo of the ID and a photo of you holding it</li></ul>
-              </article>
-              <article>
-                <span className="tile-icon big"><Ico name="building" /></span>
-                <h3>Organisation (KYB)</h3>
-                <ul><li>Registered name, type, registration number and TIN</li><li>A director or owner and their ID</li><li>Registration and TIN certificates</li></ul>
-              </article>
-            </div>
-          </div>
-        </section>
-
-        <section id="integrate">
-          <div className="wrap integrate">
-            <div>
-              <h2>Connect your own system</h2>
-              <p>Ask for a payment, send your customer to the checkout page, and receive a signed webhook with the result. The full guide is inside your account.</p>
-              <button type="button" onClick={() => setAuth('register')}>Get a test key</button>
-            </div>
-            <pre><code>{`POST /v1/pay/payments
-Authorization: Bearer sk_test_…
-Idempotency-Key: order-1001
-
-{ "amount": "35000",
-  "description": "Order 1001" }
-
-→ { "status": "PENDING",
-    "checkout_url": "https://…/checkout/…" }`}</code></pre>
-          </div>
-        </section>
-
-        <section id="safety" className="tinted">
-          <div className="wrap">
-            <h2>Built to protect money and data</h2>
-            <ul className="cards four">
-              {SAFETY.map(([title, text]) => <li key={title}><b>{title}</b><p>{text}</p></li>)}
-            </ul>
-          </div>
-        </section>
-      </main>
-      <footer className="land-foot">
-        <div className="wrap">
-          <Lockup />
-          <p>One BlinqOn account for <a href={GATE_URL}>Gate</a> (messaging) and Pay (payments).</p>
-          <p>© {new Date().getFullYear()} BlinqOn. Sandbox only: BlinqOn Pay does not handle real money.</p>
-        </div>
-      </footer>
+        </footer>
+      </div>
       {auth && <AuthModal mode={auth} onMode={setAuth} onClose={() => setAuth(null)} onDone={enter} />}
-    </div>
+      {verifying && <VerifyDialog onClose={() => setVerifying(false)} />}
+    </>
   );
 }

@@ -7,7 +7,8 @@ import { noticeDetail, noticeTitle } from '../Notifications';
 import { ReceiptDialog } from '../Receipt';
 import { Shell, SignedOut, Waiting, useMe, type NavItem } from '../Shell';
 import { api, download, type Notice, type Receipt, type Staff } from '../api';
-import { DOCUMENT_LABELS, FIELD_LABELS, choiceLabel } from '../console/Verification';
+import { DOCUMENT_LABELS, choiceLabel, fieldLabel } from '../console/Verification';
+import { waitText, type Policy } from '../passwordPolicy';
 import { Loading, PageTitle, Problem, Status, Table, dateTime, money, useLoad, useWork, words } from '../ui';
 
 const StaffContext = createContext<Staff>(null!);
@@ -15,7 +16,7 @@ const useCan = () => {
   const staff = useContext(StaffContext);
   return (permission: string) => staff.permissions.includes(permission);
 };
-const kindName = (k: string) => (k === 'INDIVIDUAL' ? 'Individual' : 'Organisation');
+const kindName = (k: string) => (k === 'INDIVIDUAL' ? 'Individual' : k === 'DEVELOPER' ? 'Developer' : 'Organisation');
 
 const NAV: (NavItem & { permission: string })[] = [
   { to: '/admin', icon: 'overview', label: 'Overview', end: true, permission: 'pay.view' },
@@ -25,7 +26,8 @@ const NAV: (NavItem & { permission: string })[] = [
   { to: '/admin/receipts', icon: 'receipt', label: 'Receipts', permission: 'pay.view' },
   { to: '/admin/notifications', icon: 'bell', label: 'Notifications', permission: 'pay.view' },
   { to: '/admin/roles', icon: 'shield', label: 'Staff and roles', permission: 'staff.manage' },
-  { to: '/admin/fee', icon: 'percent', label: 'Fee', permission: 'pay.manage' },
+  { to: '/admin/fee', icon: 'percent', label: 'Fee and limits', permission: 'pay.manage' },
+  { to: '/admin/security', icon: 'shield', label: 'Password policy', permission: 'pay.security' },
 ];
 
 export function AdminApp() {
@@ -51,6 +53,7 @@ export function AdminApp() {
           <Route path="notifications" element={<AdminNotifications />} />
           <Route path="roles" element={<Roles />} />
           <Route path="fee" element={<Fee />} />
+          <Route path="security" element={<PasswordPolicy />} />
           <Route path="*" element={<p className="empty">This page does not exist.</p>} />
         </Routes>
       </Shell>
@@ -232,10 +235,10 @@ function Account() {
       </dl>
       <div className="two">
         <section className="panel">
-          <h2>{a.kind === 'INDIVIDUAL' ? 'Identity (KYC)' : 'Organisation (KYB)'}</h2>
+          <h2>{a.kind === 'INDIVIDUAL' ? 'Identity (KYC)' : a.kind === 'DEVELOPER' ? 'Developer account' : 'Organisation (KYB)'}</h2>
           {a.details ? (
             <dl className="facts">{Object.entries(a.details).map(([k, v]) => (
-              <div key={k}><dt>{FIELD_LABELS[k] ?? k}</dt><dd>{/_type$/.test(k) ? choiceLabel(v) : v}</dd></div>))}</dl>
+              <div key={k}><dt>{fieldLabel(a.kind, k)}</dt><dd>{/_type$|^industry$/.test(k) ? choiceLabel(v) : v}</dd></div>))}</dl>
           ) : <p className="empty">{a.submitted_at ? 'Your role does not show identity details.' : 'Nothing was sent yet.'}</p>}
           {a.verified_name && <p>Verified name: <b>{a.verified_name}</b></p>}
           {a.review_note && <p>Last note: {a.review_note}</p>}
@@ -451,26 +454,77 @@ function Roles() {
 }
 
 function Fee() {
-  const current = useLoad(() => api<{ fee_percent: string }>('/pay-admin/settings'), []);
+  const current = useLoad(() => api<{ fee_percent: string; developer_max_tzs: string }>('/pay-admin/settings'), []);
   const [value, setValue] = useState<string>();
+  const [limit, setLimit] = useState<string>();
   const [saved, setSaved] = useState(false);
   const { busy, error, work } = useWork();
   if (!current.data) return <Loading error={current.error} />;
   return (
     <>
-      <PageTitle title="Fee" />
+      <PageTitle title="Fee and limits" />
       <form className="panel narrow-block setup" onSubmit={(e) => {
         e.preventDefault();
         setSaved(false);
-        void work('fee', async () => { await api('/pay-admin/settings', 'PUT', { fee_percent: value ?? current.data!.fee_percent }); setSaved(true); await current.reload(); });
+        void work('fee', async () => { await api('/pay-admin/settings', 'PUT', { fee_percent: value ?? current.data!.fee_percent, developer_max_tzs: limit ?? current.data!.developer_max_tzs }); setSaved(true); await current.reload(); });
       }}>
         <label>Fee on each successful payment (%)
           <input required type="number" min={0} max={20} step="0.01" value={value ?? current.data.fee_percent} onChange={(e) => { setValue(e.target.value); setSaved(false); }} />
           <small>From 0 to 20. It applies to payments made after you save. No fee is preset.</small>
         </label>
+        <label>Largest payment of a developer account (TZS)
+          <input required type="number" min={100} max={10000} step="1" value={limit ?? current.data.developer_max_tzs} onChange={(e) => { setLimit(e.target.value); setSaved(false); }} />
+          <small>From 100 to 10,000. Developer accounts are for testing, so their payments stay small.</small>
+        </label>
         <Problem message={error} />
         {saved && <p className="ok" role="status">Saved.</p>}
-        <button disabled={busy !== ''} aria-busy={busy !== ''}>Save fee</button>
+        <button disabled={busy !== ''} aria-busy={busy !== ''}>Save</button>
+      </form>
+    </>
+  );
+}
+
+/** For staff whose role has pay.security: the rules for the passwords people set from now on. */
+function PasswordPolicy() {
+  const current = useLoad(() => api<Policy & { limits: { min_length: number[]; min_age_hours: number[] } }>('/pay-admin/password-policy'), []);
+  const [draft, setDraft] = useState<Policy>();
+  const [saved, setSaved] = useState(false);
+  const { busy, error, work } = useWork();
+  if (!current.data) return <Loading error={current.error} />;
+  const { limits, ...stored } = current.data;
+  const p = draft ?? stored;
+  const edit = (change: Partial<Policy>) => { setDraft({ ...p, ...change }); setSaved(false); };
+  const rule = (key: 'require_upper' | 'require_lower' | 'require_digit' | 'require_symbol', label: string) => (
+    <label className="check"><input type="checkbox" className="tick" checked={p[key]} onChange={(e) => edit({ [key]: e.target.checked })} />{label}</label>
+  );
+  return (
+    <>
+      <PageTitle title="Password policy" />
+      <form className="panel narrow-block setup" onSubmit={(e) => {
+        e.preventDefault();
+        setSaved(false);
+        void work('policy', async () => { await api('/pay-admin/password-policy', 'PUT', p); setSaved(true); setDraft(undefined); await current.reload(); });
+      }}>
+        <p className="empty">These rules apply to a password when someone creates an account, resets a forgotten password or changes it. Passwords that already exist are not affected.</p>
+        <label>Shortest password (characters)
+          <input required type="number" min={limits.min_length[0]} max={limits.min_length[1]} step="1" value={p.min_length}
+            onChange={(e) => edit({ min_length: Number(e.target.value) })} />
+          <small>From {limits.min_length[0]} to {limits.min_length[1]}. A long password is stronger than a complicated short one.</small>
+        </label>
+        <fieldset className="rules"><legend>A password must include</legend>
+          {rule('require_upper', 'An uppercase letter')}
+          {rule('require_lower', 'A lowercase letter')}
+          {rule('require_digit', 'A number')}
+          {rule('require_symbol', 'A symbol such as ! or -')}
+        </fieldset>
+        <label>Time before a password can be changed again (hours)
+          <input required type="number" min={limits.min_age_hours[0]} max={limits.min_age_hours[1]} step="1" value={p.min_age_hours}
+            onChange={(e) => edit({ min_age_hours: Number(e.target.value) })} />
+          <small>0 means no waiting. {p.min_age_hours > 0 ? `After a password is set, its owner waits ${waitText(p.min_age_hours)} before changing it.` : ''} A forgotten password can always be reset with a code.</small>
+        </label>
+        <Problem message={error} />
+        {saved && <p className="ok" role="status">Saved. The new rules apply from now on.</p>}
+        <button disabled={busy !== ''} aria-busy={busy !== ''}>Save policy</button>
       </form>
     </>
   );
